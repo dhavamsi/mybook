@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>புத்தகம்</title>
+<style>
+  body { margin:0; padding:8px; background:#3b2f2a; color:#fff; font-family:sans-serif; text-align:center; }
+  #wrap { max-width:900px; margin:0 auto; }
+  .page { background:#fdf8ec; overflow:hidden; }
+  .page img { width:100%; height:100%; object-fit:contain; display:block; }
+  #msg { padding:20px; }
+  #bar { margin-top:10px; display:flex; gap:8px; justify-content:center; align-items:center; flex-wrap:wrap; }
+  button, input { font-size:15px; padding:6px 10px; }
+  input { width:70px; }
+</style>
+</head>
+<body>
+<div id="msg">புத்தகம் load ஆகிறது...</div>
+<div id="wrap"><div id="book"></div></div>
+<div id="bar" style="display:none">
+  <button id="prev">◀ முன்</button>
+  <input id="num" type="number" min="1">
+  <span id="of"></span>
+  <button id="next">அடுத்து ▶</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
+<script>
+const PDF_FILE = "book.pdf";   // unga PDF peyar
+const RENDER_WIDTH = 1000;     // ezhuthu theliva illana 1300 aakkunga
+const KEEP = 4;                // current page pakkathula ethanai pages memory-la
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+(async function () {
+  let pdf;
+  try {
+    pdf = await pdfjsLib.getDocument(PDF_FILE).promise;
+  } catch (e) {
+    document.getElementById("msg").textContent =
+      "PDF load aagala. book.pdf same folder-la irukkaa, site-la host panneengala-nu paarunga.";
+    return;
+  }
+  const TOTAL = pdf.numPages;
+
+  const p1 = await pdf.getPage(1);
+  const v1 = p1.getViewport({ scale: 1 });
+  const ratio = v1.height / v1.width;
+
+  const book = document.getElementById("book");
+  for (let i = 0; i < TOTAL; i++) {
+    const d = document.createElement("div");
+    d.className = "page";
+    d.innerHTML = '<img alt="பக்கம் ' + (i + 1) + '">';
+    book.appendChild(d);
+  }
+  const pages = [...book.children];
+
+  const done = new Set();
+  const pending = new Set();
+  let queue = Promise.resolve();
+  let current = 0;
+
+  function render(i) {
+    if (done.has(i) || pending.has(i)) return;
+    pending.add(i);
+    queue = queue.then(async () => {
+      if (Math.abs(i - current) > KEEP) { pending.delete(i); return; }
+      const page = await pdf.getPage(i + 1);
+      const base = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: RENDER_WIDTH / base.width });
+      const c = document.createElement("canvas");
+      c.width = vp.width; c.height = vp.height;
+      await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+      pages[i].firstChild.src = c.toDataURL("image/jpeg", 0.82);
+      done.add(i); pending.delete(i);
+      page.cleanup();
+    });
+  }
+
+  function load(index) {
+    current = index;
+    pages.forEach((p, i) => {
+      if (Math.abs(i - index) <= KEEP) {
+        render(i);
+      } else if (done.has(i)) {
+        p.firstChild.removeAttribute("src");
+        done.delete(i);
+      }
+    });
+  }
+
+  let saved = 0;
+  try { saved = Number(localStorage.getItem("bookPage")) || 0; } catch (e) {}
+  saved = Math.min(Math.max(saved, 0), TOTAL - 1);
+  load(saved);
+
+  document.getElementById("msg").style.display = "none";
+  document.getElementById("bar").style.display = "flex";
+
+  const flip = new St.PageFlip(book, {
+    width: 450, height: Math.round(450 * ratio), size: "stretch",
+    minWidth: 280, maxWidth: 450,
+    minHeight: Math.round(280 * ratio), maxHeight: Math.round(450 * ratio),
+    showCover: true, startPage: saved, maxShadowOpacity: 0.5, mobileScrollSupport: true
+  });
+  flip.loadFromHTML(pages);
+
+  const num = document.getElementById("num");
+  document.getElementById("of").textContent = "/ " + TOTAL;
+
+  function update(index) {
+    load(index);
+    num.value = index + 1;
+    try { localStorage.setItem("bookPage", index); } catch (e) {}
+  }
+  update(saved);
+
+  flip.on("flip", e => update(e.data));
+  document.getElementById("prev").onclick = () => flip.flipPrev();
+  document.getElementById("next").onclick = () => flip.flipNext();
+  num.onchange = () => {
+    const i = Math.min(Math.max((parseInt(num.value, 10) || 1) - 1, 0), TOTAL - 1);
+    flip.turnToPage(i);
+    update(i);
+  };
+})();
+</script>
+</body>
+</html>

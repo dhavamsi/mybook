@@ -6,33 +6,48 @@
 <title>புத்தகம்</title>
 <style>
   html, body { height:100%; margin:0; }
-  body { display:flex; flex-direction:column; background:#3b2f2a; color:#fff; font-family:sans-serif; text-align:center; overflow:hidden; }
-  #wrap { flex:1; min-height:0; width:100%; position:relative; }
+  body { display:flex; flex-direction:column; background:#efe6d2; color:#4a3b22; font-family:sans-serif; text-align:center; overflow:hidden; }
+
+  /* book-ah suththi oru frame / border */
+  #wrap { flex:1; min-height:0; margin:8px 8px 0; padding:10px; box-sizing:border-box; position:relative;
+          border:4px double #b59a64; border-radius:4px; background:#f7f0e0; }
   #book { width:100%; height:100%; touch-action:none; }
   .page { background:#fdf8ec; overflow:hidden; }
   .page img { width:100%; height:100%; object-fit:contain; display:block; -webkit-user-drag:none; user-select:none; }
   #msg { padding:20px; }
-  #bar { height:52px; display:flex; gap:8px; justify-content:center; align-items:center; flex-wrap:nowrap; }
-  button, input { font-size:15px; padding:6px 10px; }
-  input { width:70px; }
+
+  #bar { min-height:52px; padding:6px; box-sizing:border-box; display:flex; gap:6px; justify-content:center; align-items:center; flex-wrap:wrap; }
+  button, input { font-size:16px; padding:6px 12px; border:1px solid #b59a64; border-radius:6px; background:#fbf6ea; color:#4a3b22; }
+  button:active { background:#eadfc2; }
+  input { width:64px; padding:6px 4px; text-align:center; }
+
+  /* zoom view */
+  #zoom { display:none; position:absolute; inset:0; overflow:auto; background:#f7f0e0; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y; z-index:5; }
+  #zimg { display:block; margin:0 auto; transition:opacity .2s; }
 </style>
 </head>
 <body>
 <div id="msg">புத்தகம் load ஆகிறது...</div>
-<div id="wrap"><div id="book"></div></div>
+<div id="wrap">
+  <div id="book"></div>
+  <div id="zoom"><img id="zimg" alt="" draggable="false"></div>
+</div>
 <div id="bar" style="display:none">
-  <button id="prev">◀ முன்</button>
+  <button id="prev" aria-label="முன்">◀</button>
   <input id="num" type="number" min="1">
   <span id="of"></span>
-  <button id="next">அடுத்து ▶</button>
-  <button id="fs">⛶ முழுத்திரை</button>
+  <button id="next" aria-label="அடுத்து">▶</button>
+  <button id="zout" aria-label="சிறிதாக்கு">－</button>
+  <button id="zin" aria-label="பெரிதாக்கு">＋</button>
+  <button id="fs" aria-label="முழுத்திரை">⛶</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
 <script>
 const PDF_FILE = "book.pdf";   // unga PDF peyar
-const RENDER_WIDTH = 1200;     // full screen-la ezhuthu theliva irukka
+const RENDER_WIDTH = 1200;     // book view-la ezhuthu theliva irukka
+const ZOOM_WIDTH = 2400;       // zoom view-la ezhuthu theliva irukka
 const KEEP = 4;                // current page pakkathula ethanai pages memory-la
 
 pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -53,6 +68,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
   const v1 = p1.getViewport({ scale: 1 });
   const ratio = v1.height / v1.width;
 
+  const wrap = document.getElementById("wrap");
   const book = document.getElementById("book");
   for (let i = 0; i < TOTAL; i++) {
     const d = document.createElement("div");
@@ -62,6 +78,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
   }
   const pages = [...book.children];
 
+  /* ---------- pages render (current page-la irundhu close-ah irukkuradhu mudhalla) ---------- */
   const done = new Set();
   const pending = new Set();
   let queue = Promise.resolve();
@@ -86,10 +103,14 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
 
   function load(index) {
     current = index;
+    const order = [];
+    for (let d = 0; d <= KEEP; d++) {          // current, next, previous, next+1, previous-1 ...
+      if (index + d < TOTAL) order.push(index + d);
+      if (d > 0 && index - d >= 0) order.push(index - d);
+    }
+    order.forEach(render);
     pages.forEach((p, i) => {
-      if (Math.abs(i - index) <= KEEP) {
-        render(i);
-      } else if (done.has(i)) {
+      if (Math.abs(i - index) > KEEP && done.has(i)) {
         p.firstChild.removeAttribute("src");
         done.delete(i);
       }
@@ -104,13 +125,12 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
   document.getElementById("msg").style.display = "none";
   document.getElementById("bar").style.display = "flex";
 
-  // size:"stretch" - book, window / full screen-ku thagundha maathiri periya aagum
   const flip = new St.PageFlip(book, {
     width: 450, height: Math.round(450 * ratio), size: "stretch",
     minWidth: 200, maxWidth: 1400,
     minHeight: Math.round(200 * ratio), maxHeight: Math.round(1400 * ratio),
     showCover: true, startPage: saved, maxShadowOpacity: 0.5,
-    mobileScrollSupport: false,   // touch drag velai seiya idhu false irukkanum
+    mobileScrollSupport: false,
     swipeDistance: 15
   });
   flip.loadFromHTML(pages);
@@ -124,24 +144,151 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
     try { localStorage.setItem("bookPage", index); } catch (e) {}
   }
   update(saved);
-
   flip.on("flip", e => update(e.data));
-  document.getElementById("prev").onclick = () => flip.flipPrev();
-  document.getElementById("next").onclick = () => flip.flipNext();
-  num.onchange = () => {
-    const i = Math.min(Math.max((parseInt(num.value, 10) || 1) - 1, 0), TOTAL - 1);
-    flip.turnToPage(i);
-    update(i);
+
+  /* ---------- zoom (+ / -) ---------- */
+  const zoom = document.getElementById("zoom");
+  const zimg = document.getElementById("zimg");
+  const LEVELS = [1.5, 2, 3];
+  let zoomLevel = 0, zShown = -1, zToken = 0;
+
+  async function renderZoom(i) {
+    const tok = ++zToken;
+    zimg.style.opacity = 0.35;
+    const page = await pdf.getPage(i + 1);
+    const base = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: ZOOM_WIDTH / base.width });
+    const c = document.createElement("canvas");
+    c.width = vp.width; c.height = vp.height;
+    await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+    if (tok !== zToken) return;
+    zimg.src = c.toDataURL("image/jpeg", 0.9);
+    zimg.style.opacity = 1;
+    page.cleanup();
+  }
+
+  function showZoomPage() {
+    zShown = current;
+    zoom.scrollTop = 0;
+    zoom.scrollLeft = Math.max(0, (zoom.scrollWidth - zoom.clientWidth) / 2);
+    renderZoom(current);
+  }
+
+  function setZoom(level) {
+    zoomLevel = level;
+    if (!level) {
+      zoom.style.display = "none";
+      zShown = -1;
+      flip.turnToPage(current);
+      return;
+    }
+    zoom.style.display = "block";
+    zimg.style.width = (level * 100) + "%";
+    if (zShown !== current) showZoomPage();
+  }
+  document.getElementById("zin").onclick = () => {
+    const n = LEVELS.find(v => v > zoomLevel);
+    if (n) setZoom(n);
+  };
+  document.getElementById("zout").onclick = () => {
+    if (!zoomLevel) return;
+    const lower = [...LEVELS].reverse().find(v => v < zoomLevel);
+    setZoom(lower || 0);
   };
 
-  // keyboard arrows
+  /* ---------- navigation ---------- */
+  function goTo(i) {
+    i = Math.min(Math.max(i, 0), TOTAL - 1);
+    flip.turnToPage(i);
+    update(i);
+    if (zoomLevel) showZoomPage();
+  }
+  function next() { zoomLevel ? goTo(current + 1) : flip.flipNext(); }
+  function prev() { zoomLevel ? goTo(current - 1) : flip.flipPrev(); }
+  document.getElementById("prev").onclick = prev;
+  document.getElementById("next").onclick = next;
+  num.onchange = () => goTo((parseInt(num.value, 10) || 1) - 1);
+
   document.addEventListener("keydown", e => {
     if (e.target === num) return;
-    if (e.key === "ArrowRight") flip.flipNext();
-    if (e.key === "ArrowLeft") flip.flipPrev();
+    if (e.key === "ArrowRight") next();
+    if (e.key === "ArrowLeft") prev();
+    if (e.key === "Escape" && zoomLevel) setZoom(0);
   });
 
-  // full screen
+  /* ---------- phone touch (single page mode): half-ku mela izhuthaa page maarum ---------- */
+  const ctrl = (flip.getFlipController && flip.getFlipController()) || null;
+  const canCustom = !!(ctrl && ctrl.fold && ctrl.stopMove);
+  let T = null;
+
+  function geom() {
+    const pr = pages[flip.getCurrentPageIndex()].getBoundingClientRect();
+    const br = book.getBoundingClientRect();
+    return { spine: pr.left - br.left, pw: pr.width, left: br.left, top: br.top };
+  }
+
+  window.addEventListener("touchstart", e => {
+    T = null;
+    if (!canCustom || zoomLevel || e.touches.length !== 1) return;
+    if (!book.contains(e.target)) return;
+    if (flip.getOrientation() !== "portrait") return;   // PC / tablet landscape-la library default
+    let g;
+    try { g = geom(); } catch (err) { return; }
+    if (!(g.pw > 50)) return;
+    const t = e.touches[0];
+    T = { x0: t.clientX, y0: t.clientY, t0: Date.now(), dir: 0, folding: false, g: g };
+    e.stopPropagation();
+  }, { capture: true, passive: false });
+
+  window.addEventListener("touchmove", e => {
+    if (!T) return;
+    e.stopPropagation(); e.preventDefault();
+    const t = e.touches[0];
+    const dx = t.clientX - T.x0, dy = t.clientY - T.y0;
+    if (!T.dir) {
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return;
+      T.dir = dx < 0 ? 1 : -1;      // 1 = adutha page, -1 = mundhaiya page
+    }
+    if (T.dir === 1) {
+      const g = T.g;
+      let x = t.clientX - g.left;
+      if (!T.folding) x = Math.max(x, g.spine + g.pw * 0.45);
+      x = Math.min(x, g.spine + g.pw - 2);
+      try { ctrl.fold({ x: x, y: t.clientY - g.top }); T.folding = true; } catch (err) {}
+    }
+  }, { capture: true, passive: false });
+
+  function endTouch(e, cancelled) {
+    if (!T) return;
+    e.stopPropagation();
+    const t = e.changedTouches[0];
+    const g = T.g;
+    const dx = t.clientX - T.x0, dy = t.clientY - T.y0, dt = Date.now() - T.t0;
+    const horizontal = Math.abs(dx) > Math.abs(dy);
+    const far = Math.abs(dx) > g.pw * 0.3 && horizontal;                       // half-ku kitta izhuthaa
+    const flick = dt < 300 && Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy) * 1.5;
+    const right = (T.dir === 1 && dx < 0) || (T.dir === -1 && dx > 0);
+    const go = !cancelled && right && (far || flick);
+
+    try {
+      if (T.dir === 1) {
+        if (T.folding) {
+          ctrl.fold({ x: go ? g.spine - 6 : g.spine + g.pw - 4, y: t.clientY - g.top });
+          ctrl.stopMove();
+        }
+      } else if (T.dir === -1) {
+        if (go) flip.flipPrev();
+      } else if (!cancelled && dt < 400 && Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+        const rx = (t.clientX - g.left - g.spine) / g.pw;     // tap: idadhu 30% = mundhaiya page
+        if (rx < 0.3) flip.flipPrev(); else flip.flipNext();
+      }
+    } catch (err) {}
+    T = null;
+  }
+  window.addEventListener("touchend", e => endTouch(e, false), { capture: true, passive: false });
+  window.addEventListener("touchcancel", e => endTouch(e, true), { capture: true, passive: false });
+
+  /* ---------- full screen ---------- */
   const fs = document.getElementById("fs");
   const root = document.documentElement;
   if (!(root.requestFullscreen || root.webkitRequestFullscreen)) {

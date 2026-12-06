@@ -149,7 +149,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
   /* ---------- zoom (+ / -) ---------- */
   const zoom = document.getElementById("zoom");
   const zimg = document.getElementById("zimg");
-  const LEVELS = [1.5, 2, 3];
+  const LEVELS = [1.4, 2, 3];
   let zoomLevel = 0, zShown = -1, zToken = 0;
 
   async function renderZoom(i) {
@@ -183,9 +183,15 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
       return;
     }
     zoom.style.display = "block";
-    zimg.style.width = (level * 100) + "%";
+    applyZoomWidth();
     if (zShown !== current) showZoomPage();
   }
+  // base = page muzhusaa screen-la poruntha size (agalam + uyaram rendaiyum paarkum)
+  function applyZoomWidth() {
+    const base = Math.min(zoom.clientWidth, zoom.clientHeight / ratio);
+    zimg.style.width = Math.round(base * zoomLevel) + "px";
+  }
+  window.addEventListener("resize", () => { if (zoomLevel) applyZoomWidth(); });
   document.getElementById("zin").onclick = () => {
     const n = LEVELS.find(v => v > zoomLevel);
     if (n) setZoom(n);

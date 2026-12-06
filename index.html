@@ -2,15 +2,17 @@
 <html lang="ta">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>புத்தகம்</title>
 <style>
-  body { margin:0; padding:8px; background:#3b2f2a; color:#fff; font-family:sans-serif; text-align:center; }
-  #wrap { max-width:900px; margin:0 auto; }
+  html, body { height:100%; margin:0; }
+  body { display:flex; flex-direction:column; background:#3b2f2a; color:#fff; font-family:sans-serif; text-align:center; overflow:hidden; }
+  #wrap { flex:1; min-height:0; width:100%; position:relative; }
+  #book { width:100%; height:100%; touch-action:none; }
   .page { background:#fdf8ec; overflow:hidden; }
-  .page img { width:100%; height:100%; object-fit:contain; display:block; }
+  .page img { width:100%; height:100%; object-fit:contain; display:block; -webkit-user-drag:none; user-select:none; }
   #msg { padding:20px; }
-  #bar { margin-top:10px; display:flex; gap:8px; justify-content:center; align-items:center; flex-wrap:wrap; }
+  #bar { height:52px; display:flex; gap:8px; justify-content:center; align-items:center; flex-wrap:nowrap; }
   button, input { font-size:15px; padding:6px 10px; }
   input { width:70px; }
 </style>
@@ -23,13 +25,14 @@
   <input id="num" type="number" min="1">
   <span id="of"></span>
   <button id="next">அடுத்து ▶</button>
+  <button id="fs">⛶ முழுத்திரை</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
 <script>
 const PDF_FILE = "book.pdf";   // unga PDF peyar
-const RENDER_WIDTH = 1000;     // ezhuthu theliva illana 1300 aakkunga
+const RENDER_WIDTH = 1200;     // full screen-la ezhuthu theliva irukka
 const KEEP = 4;                // current page pakkathula ethanai pages memory-la
 
 pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -54,7 +57,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
   for (let i = 0; i < TOTAL; i++) {
     const d = document.createElement("div");
     d.className = "page";
-    d.innerHTML = '<img alt="பக்கம் ' + (i + 1) + '">';
+    d.innerHTML = '<img alt="பக்கம் ' + (i + 1) + '" draggable="false">';
     book.appendChild(d);
   }
   const pages = [...book.children];
@@ -75,7 +78,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
       const c = document.createElement("canvas");
       c.width = vp.width; c.height = vp.height;
       await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
-      pages[i].firstChild.src = c.toDataURL("image/jpeg", 0.82);
+      pages[i].firstChild.src = c.toDataURL("image/jpeg", 0.85);
       done.add(i); pending.delete(i);
       page.cleanup();
     });
@@ -101,11 +104,14 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
   document.getElementById("msg").style.display = "none";
   document.getElementById("bar").style.display = "flex";
 
+  // size:"stretch" - book, window / full screen-ku thagundha maathiri periya aagum
   const flip = new St.PageFlip(book, {
     width: 450, height: Math.round(450 * ratio), size: "stretch",
-    minWidth: 280, maxWidth: 450,
-    minHeight: Math.round(280 * ratio), maxHeight: Math.round(450 * ratio),
-    showCover: true, startPage: saved, maxShadowOpacity: 0.5, mobileScrollSupport: true
+    minWidth: 200, maxWidth: 1400,
+    minHeight: Math.round(200 * ratio), maxHeight: Math.round(1400 * ratio),
+    showCover: true, startPage: saved, maxShadowOpacity: 0.5,
+    mobileScrollSupport: false,   // touch drag velai seiya idhu false irukkanum
+    swipeDistance: 15
   });
   flip.loadFromHTML(pages);
 
@@ -127,6 +133,33 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
     flip.turnToPage(i);
     update(i);
   };
+
+  // keyboard arrows
+  document.addEventListener("keydown", e => {
+    if (e.target === num) return;
+    if (e.key === "ArrowRight") flip.flipNext();
+    if (e.key === "ArrowLeft") flip.flipPrev();
+  });
+
+  // full screen
+  const fs = document.getElementById("fs");
+  const root = document.documentElement;
+  if (!(root.requestFullscreen || root.webkitRequestFullscreen)) {
+    fs.style.display = "none";   // iPhone Safari-la fullscreen illa
+  }
+  fs.onclick = () => {
+    const inFs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (inFs) {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+      (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+    }
+  };
+  function onFsChange() {
+    setTimeout(() => { window.dispatchEvent(new Event("resize")); }, 200);
+  }
+  document.addEventListener("fullscreenchange", onFsChange);
+  document.addEventListener("webkitfullscreenchange", onFsChange);
 })();
 </script>
 </body>
